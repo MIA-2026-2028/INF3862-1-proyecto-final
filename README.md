@@ -118,7 +118,8 @@ latexmk -c -cd entregas/E1/informe.tex
 El primer comando deja `entregas/E1/informe.pdf`; el segundo borra los
 archivos auxiliares de la compilación. Para E2 y E3 se cambia `E1` por la
 entrega correspondiente. La portada, los colores y el formato comunes están en
-`latex/preambulo.tex`.
+`latex/preambulo.tex`; la E1 usa su copia fija, `entregas/E1/preambulo.tex`,
+que conserva el formato con que se entregó.
 
 ## Estructura
 
@@ -127,7 +128,7 @@ decisiones.md      registro de decisiones del proyecto
 pyproject.toml     dependencias de Python; uv.lock fija sus versiones
 Dockerfile         imagen con uv y Jupyter Lab
 docker-compose.yml servicio de Jupyter Lab en el puerto 8900
-latex/             preámbulo común de los informes
+latex/             preámbulo común de los informes E2 y E3
 assets/            logo de la portada
 datos/README.md    cómo obtener y ubicar los datos
 entregas/E1/       informe.tex, informe.pdf y anexos/verificacion_datos.py
