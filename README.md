@@ -41,6 +41,8 @@ no causas ni recomendaciones médicas.
 | [E2](entregas/E2/informe.pdf) Ingesta y procesamiento | 30 de noviembre de 2026 | Pipeline con DuckDB, capas bronze, silver y gold, reglas de calidad, medición CSV frente a Parquet y análisis de escala. Notebook: [entregas/E2/src/notebook_e2.ipynb](entregas/E2/src/notebook_e2.ipynb) |
 | [E3](entregas/E3/) Datos para ML y arquitectura final | 14 de diciembre de 2026 | Dataset de modelamiento, modelo base, arquitectura y operación |
 
+El prototipo del dashboard interactivo y la preparación de resultados agregados se describen en [dashboard/README.md](dashboard/README.md). La publicación en GitHub Pages es manual y requiere revisar el JSON agregado.
+
 ## Preparar el entorno
 
 Las dependencias están en `pyproject.toml` y sus versiones exactas en
