@@ -1,0 +1,85 @@
+{
+  "filas": 7201,
+  "filas_train": 5714,
+  "filas_ajuste_regresion": 5498,
+  "filas_separacion": 255,
+  "filas_test": 1232,
+  "usuarios": 216,
+  "usuarios_train": 216,
+  "usuarios_test": 203,
+  "fecha_corte": "2008-02-02",
+  "inicio_test": "2008-02-05",
+  "desviacion_objetivo_test": 7.153277123209512,
+  "desviacion_dentro_usuario_test": 0.4554295362710367,
+  "metricas": {
+    "mediana de todos los usuarios": {
+      "mae": 5.6364484878246754,
+      "rmse": 7.158103379539934,
+      "r2": -0.0021632827276909516
+    },
+    "promedio hist\u00f3rico del usuario": {
+      "mae": 0.3863084579731622,
+      "rmse": 0.5296802759740604,
+      "r2": 0.9945125552995806
+    },
+    "promedio del usuario m\u00e1s h\u00e1bitos": {
+      "mae": 0.38836698146290066,
+      "rmse": 0.5312867903470991,
+      "r2": 0.9944792181032364
+    }
+  },
+  "variables": [
+    "pasos_7d",
+    "minutos_sesion_7d",
+    "comidas_7d",
+    "porciones_7d",
+    "calorias_7d",
+    "sodio_7d",
+    "grasa_saturada_7d",
+    "azucar_7d",
+    "fibra_7d",
+    "proteina_7d"
+  ],
+  "dias_ventana": 7,
+  "fraccion_train": 0.8,
+  "dias_separacion": 2,
+  "decimales": 6,
+  "esquema": {
+    "usuario_key": "int64",
+    "fecha_variables_hasta": "datetime64[us]",
+    "fecha_objetivo": "datetime64[us]",
+    "pasos_7d": "float64",
+    "minutos_sesion_7d": "float64",
+    "comidas_7d": "float64",
+    "porciones_7d": "float64",
+    "calorias_7d": "float64",
+    "sodio_7d": "float64",
+    "grasa_saturada_7d": "float64",
+    "azucar_7d": "float64",
+    "fibra_7d": "float64",
+    "proteina_7d": "float64",
+    "objetivo_fc_reposo": "float64",
+    "particion": "str"
+  },
+  "parametros_ajustados": {
+    "mediana": 60.9137475,
+    "intercepto": 0.043678710366442886,
+    "coeficientes": {
+      "pasos_7d": 5.59631826077617e-06,
+      "minutos_sesion_7d": -0.0008157357716289553,
+      "comidas_7d": -0.013890634214634035,
+      "porciones_7d": 0.007758075947387333,
+      "calorias_7d": 3.4147626185216957e-07,
+      "sodio_7d": 5.57326995613951e-08,
+      "grasa_saturada_7d": -8.775584729051987e-05,
+      "azucar_7d": 5.062298957461817e-06,
+      "fibra_7d": -0.00017068531148804728,
+      "proteina_7d": 1.6959071769300218e-06,
+      "promedio_usuario": 0.9983344241426515
+    }
+  },
+  "huella_bronze": "68c39d59180c127b9fdc80219e4f7e03fb152a0b7d8ddbbe73c714946f1098b9",
+  "huella_codigo": "59d6271db50d91687dc0fb3ca62f4f91d4c9878c84ff0b4bd9fede7285802a60",
+  "huella_uv_lock": "4fc76daf5ff876ba40ea53217b01aa489258fc76c17d7e5e330d90ecd3220fa1",
+  "huella_tabla": "7f67a325af43546f81c98d8365bd2fdc3c956c90f0b084e2880f16d784519610"
+}

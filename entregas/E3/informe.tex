@@ -2,63 +2,266 @@
 \input{../../latex/preambulo.tex}
 \begin{document}
 \portada[Alumnos]{INF3862-1 Plataformas Big Data para Data Science}
-{Proyecto del curso, Entrega 3: Datos para el modelamiento y arquitectura final}
+{Proyecto del curso, Entrega 3: Datos para ML y arquitectura final}
 {Hábitos de actividad y alimentación asociados a mejores indicadores de salud}
-{Miguel Angel Cervantes Buleje y Roger Ruben Reyes Miranda}
+{\\\hspace*{1cm}Miguel Angel Cervantes Buleje\\\hspace*{1cm}Roger Ruben Reyes Miranda}
 {14 de diciembre de 2026}
 
-\section{Objetivo, población y datos}
-Mantuvimos el objetivo principal de E1: describir, por cuartiles de frecuencia cardíaca en reposo, los pasos, los minutos de sesión y los nutrientes de las recetas registradas. Definimos como unidad de análisis al usuario por día local. Comparamos los hábitos de los 216 usuarios con cobertura nocturna suficiente; excluimos del ordenamiento a los otros 84 y no sustituimos su frecuencia en reposo por lecturas tomadas mientras estaban despiertos. Las comidas registradas describen eventos de la aplicación, no la dieta completa.
+\section{Objetivo, datos y pipeline}
 
-En E2 integramos 61 días de datos de 300 usuarios con reloj. De 15,540,132 mediciones eliminamos 345,599 duplicados y dejamos fuera del indicador 349,931 lecturas nulas. Generamos 18,600 filas usuario-día y encontramos cobertura nocturna suficiente para 216 usuarios. De las 22,106 comidas, 48 no coincidieron con el catálogo. El hecho Gold y sus dimensiones alimentan las tres consultas analíticas: perfiles por cuartil, pasos semanales por modelo de reloj y recetas más registradas. Comprobamos que la consulta diaria dio el mismo resultado en CSV y Parquet; Parquet ocupó 0.76 MB frente a 1.67 MB de CSV. De los 11,864 días elegibles del universo, 41 no tuvieron mediciones nocturnas válidas y conservaron la frecuencia en reposo nula. La capa que implementamos usa Parquet local; no implementamos tablas Delta ni transacciones.
+Una aplicación de recetas recibe datos de los relojes inteligentes de sus
+usuarios y registra las recetas que preparan. Los datos de los relojes y
+de las comidas son sintéticos, creados por el curso: 300 usuarios en un período
+de 61 días. Las recetas son las
+522517 del catálogo de Food.com.
 
-Como análisis secundario, construimos una tabla para estimar la frecuencia cardíaca en reposo del día siguiente. Tomamos el objetivo de E2, calculado con las lecturas locales entre las 02:00 y las 04:59, fuera de sesiones y con el mínimo de cobertura definido para cada reloj. Usamos diez variables predictoras que resumen los siete días anteriores: pasos, minutos de sesión, comidas, porciones, calorías, sodio, grasa saturada, azúcar, fibra y proteína. Excluimos la frecuencia cardíaca del día objetivo entre las variables predictoras. Unimos los eventos de comida con el catálogo Food.com mediante \texttt{RecipeId}. Los nutrientes reflejan solo comidas con receta coincidente; excluimos las ventanas con comidas sin información nutricional coincidente. Interpretamos un día sin comidas registradas como cero eventos registrados, no como cero ingesta real.
-\section{Validación temporal y resultado}
-Formamos 10,710 ejemplos usuario-día con siete días consecutivos de características y un objetivo válido para el día siguiente. Fijamos el corte temporal en el 2 de febrero de 2008: usamos 8,445 ejemplos anteriores para entrenar y 2,265 fechas posteriores para evaluar. Los 216 usuarios aparecen en ambos periodos; por ello, medimos el desempeño en fechas futuras de usuarios ya observados y no la capacidad de generalizar a personas nuevas. Evitamos incluir información de fechas futuras en las variables de cada ejemplo.
+\begin{itemize}
+  \item \textbf{Objetivo:} comparar los hábitos de los usuarios según su
+  frecuencia cardíaca en reposo, para apoyar la decisión de qué recetas y
+  actividades promover. Los datos muestran asociaciones, no causas.
+  \item \textbf{Frecuencia cardíaca en reposo:} latidos por minuto cuando la
+  persona descansa. Es el promedio de las mediciones entre las 2:00 y las 4:59,
+  en la hora local del usuario, sin contar sesiones de ejercicio.
+  \begin{itemize}
+    \item Horas que cuentan: las que tienen mediciones suficientes para cubrir
+    al menos media hora. Fuera de las sesiones, el reloj Pulso S mide cada
+    minuto (30 mediciones) y el FitBand 2, cada 5 minutos (6 mediciones).
+    \item Alcance: se pudo calcular para 216 de los 300 usuarios con reloj, en
+    11823 días sumando los de todos.
+  \end{itemize}
+  \item \textbf{Resultado:} un dashboard para el equipo de nutrición. Ordena a
+  los usuarios de la frecuencia en reposo más baja a la más alta, los divide en
+  cuatro grupos iguales, llamados cuartiles, y compara sus pasos diarios,
+  minutos de sesión y nutrientes.
+  \item \textbf{Predicción:} prueba si los hábitos de una semana anticipan la
+  frecuencia en reposo de la noche siguiente. El dashboard compara usuarios; la
+  predicción sigue a cada usuario en el tiempo.
+  \item \textbf{Pipeline:} los datos pasan por tres capas, leídas y procesadas con DuckDB:
+  \begin{itemize}
+    \item Bronze: los archivos originales, sin cambios.
+    \item Silver: los datos limpios, sin repetidos, en Parquet.
+    \item Gold: tablas listas para consultar, en Parquet. La principal es
+    \texttt{hecho\_usuario\_dia}, con 17497 filas: una por cada usuario y día
+    con mediciones del reloj o comidas.
+  \end{itemize}
+\end{itemize}
 
-\begin{center}\small\iniciartabla
-\begin{tabular}{|l|r|r|r|}\hline
-\enc{\textbf{Modelo}} & \enc{\textbf{MAE (bpm)}} & \enc{\textbf{RMSE (bpm)}} & \enc{\textbf{$R^2$}}\\\hline
-Mediana de entrenamiento & 5.6389 & 7.0887 & -0.0040\\\hline
-Regresión lineal estandarizada & 5.6710 & 7.1426 & -0.0193\\\hline
-\end{tabular}
-\end{center}
+\section{6.1 Dataset para el objetivo}
 
-La regresión lineal no superó al modelo de referencia basado en la mediana; además, los valores negativos de $R^2$ indican que ambos modelos predijeron peor que una referencia basada en el promedio observado. Por ello, no recomendamos desplegar el predictor ni usarlo para sugerir alimentos o actividad. Concluimos que el dashboard descriptivo sigue siendo el producto viable para este conjunto. Sus asociaciones no son causales ni clínicas. Los datos de relojes son sintéticos y las recetas registradas no cubren toda la alimentación.
-\section{Versionado y reproducibilidad}
-Documentamos el inventario de fuentes, la fecha de corte, la versión del código, las dependencias fijadas, las reglas de calidad, las métricas y las variables del modelo para identificar la versión de datos usada. El notebook de E2 integra las fuentes y genera el hecho Gold; el notebook y el script de E3 permiten reconstruir por separado la tabla de modelamiento y la evaluación secundaria. Para un uso en producción recomendamos conservar cada versión Parquet junto con su inventario. El prototipo todavía no guarda esas versiones ni calcula una huella para detectar cambios en el contenido de cada archivo; ambas capacidades quedan pendientes antes de una publicación productiva.
-\section{Arquitectura final y alternativas}
-Elegimos Python, DuckDB, Parquet local y un notebook con dashboard ligero para el volumen actual: 300 usuarios, 61 días y cerca de 296 MB de fuentes. No necesitamos Spark ni una plataforma administrada para esta escala. Para un crecimiento importante, planteamos como alternativa usar almacenamiento de objetos S3, catálogo Glue, Spark para transformar grandes volúmenes, Parquet y Athena para consultas. Incorporaríamos una plataforma de inteligencia de negocios administrada solo si más usuarios necesitaran consultar los resultados de manera recurrente.
+\pregunta{¿Qué representa una fila del dataset?} Un usuario y un día, que se
+llama d. La fila resume los hábitos del usuario en los 7 días que terminan en d
+y guarda su frecuencia en reposo del día siguiente, d + 1. La tabla tiene 7201
+filas de 216 usuarios.
 
-\begin{center}\small
-\begin{tabularx}{\textwidth}{|l|Y|Y|Y|}\hline
-\textbf{Capa} & \textbf{Local: ventajas y límites} &
-\textbf{Administrada: ventajas y límites} & \textbf{Elección}\\\hline
-Recepción y crudos & Disco e inventario CSV: simple y sin cargo de nube; depende de respaldos locales & S3 con versionado: duradero y escalable; agrega cargos y gestión de permisos & Disco mientras el volumen siga en cientos de MB\\\hline
-Transformación & Python + DuckDB: sencillo y barato; limitado por memoria y una máquina & Spark en Glue: escala horizontalmente; añade configuración, arranque y costo & Python + DuckDB para la ventana actual\\\hline
-Analítica y consumo & Parquet ZSTD y notebook: fácil de mantener; pocos usuarios concurrentes & Athena y BI: consulta compartida; cobra por escaneo y consumo de BI & Parquet local; evaluar Athena si crece el uso\\\hline
-Versionado y operación & \texttt{uv.lock}, manifiesto y reproceso: reproducible; sin versiones guardadas automáticamente & catálogo Glue, versiones guardadas y coordinador automático: trazabilidad administrada; más componentes & Manifiesto y código versionado ahora; guardar versiones antes de producción\\\hline
+\pregunta{¿Cuál es la variable objetivo y cómo se obtiene de los datos?} La
+frecuencia cardíaca en reposo del día d + 1: el promedio de las mediciones entre
+las 2:00 y las 4:59, sin sesiones de ejercicio. Solo entran los días en que se
+pudo calcular.
+
+\pregunta{¿De qué tabla y transformación proviene cada variable?}
+
+\begingroup\iniciartabla\small
+\begin{tabularx}{\textwidth}{|L{3.4cm}|L{3.6cm}|Y|}\hline
+\enc{\textbf{Variable}} & \enc{\textbf{Tabla}} & \enc{\textbf{Transformación}}\\\hline
+\texttt{pasos\_7d} & Silver, \texttt{mediciones} & Pasos de los 7 días que
+terminan en d, divididos por 7. Solo cuentan los que llegaron a la aplicación antes
+de las 00:00 de d + 1\\\hline
+\texttt{minutos\_sesion\_7d} & Gold, \texttt{hecho\_usuario\_dia} & Minutos de
+ejercicio por día, en promedio. Un día sin sesión cuenta 0; una sesión cuenta en
+el día en que empieza\\\hline
+\texttt{comidas\_7d}, \texttt{porciones\_7d} & Gold, \texttt{hecho\_usuario\_dia}
+& Suma de las comidas registradas y de sus porciones en los 7 días\\\hline
+\texttt{calorias\_7d}, \texttt{sodio\_7d}, \texttt{grasa\_saturada\_7d},
+\texttt{azucar\_7d}, \texttt{fibra\_7d}, \texttt{proteina\_7d} & Gold,
+\texttt{hecho\_usuario\_dia} & Suma en los 7 días de los nutrientes de cada
+comida: los de una porción multiplicados por las porciones. Un día sin comidas
+suma 0\\\hline
+\texttt{promedio\_usuario} & Se calcula con esta tabla al entrenar; no se guarda en ella & Promedio de la
+frecuencia en reposo del usuario en sus filas de entrenamiento (las fechas más
+antiguas, con las que aprende el modelo). En cada fila de
+entrenamiento, el promedio usa solo las filas anteriores del usuario, para no
+incluir el valor que se predice\\\hline
 \end{tabularx}
-\end{center}
+\endgroup
 
-\begin{figure}[h]
+\begin{itemize}
+  \item \textbf{Días que quedan fuera:} de los 11823 días con frecuencia en
+  reposo, 4622:
+  \begin{itemize}
+    \item 4513, porque falta al menos uno de los 7 días anteriores: los datos o
+    el usuario recién empezaban, no hay mediciones de ese día o no llegaron a
+    tiempo.
+    \item 109, porque una comida de los 7 días usa una receta que no está en el
+    catálogo y no se conocen sus nutrientes.
+  \end{itemize}
+  \item \textbf{Alcance de los nutrientes:} solo cuentan las comidas registradas
+  en la aplicación, no todo lo que la persona come.
+\end{itemize}
+
+\pregunta{¿Qué variable usa una ventana temporal?} Las diez de hábitos: resumen
+los 7 días que terminan en d. Siete días incluyen una vez cada día de la semana,
+de modo que cada fila tiene cinco días de lunes a viernes y dos de fin de semana.
+
+\pregunta{¿Qué datos no estarían disponibles al momento de predecir, y cómo
+se evita usarlos?} La predicción se hace a las 00:00 de d + 1, en la hora local
+del usuario. Lo que llega después todavía no se conoce\footnote{Hagedorn,
+\emph{Clase 05}, pág. 46: \textquotedbl{}Al construir el dataset histórico, unimos por entidad y
+corte con las variables que se podían conocer entonces\textquotedbl{}.}:
+\begin{itemize}
+  \item \textbf{Pasos que llegan tarde:} no se cuentan. Sumando las 7201 filas, el
+  2.07\% de los pasos llegó después de las 00:00 de d + 1. Ocurre en 4567 filas; en la
+  peor, llegó tarde el 34.78\% de sus pasos.
+  \item \textbf{Frecuencia cardíaca:} la de d + 1 es lo que se predice, de modo
+  que no se usa para predecir. El promedio del usuario usa solo fechas de
+  entrenamiento.
+  \item \textbf{Límite del promedio del usuario:} no revisa a qué hora llegó
+  cada medición. En entrenamiento hay 716023 mediciones de frecuencia cardíaca
+  entre las 2:00 y las 4:59, y 22059 (3.08\%) llegaron en un día posterior al
+  que se midieron, según la hora local del usuario. Los promedios que se usan en
+  la prueba no tienen este problema: todas las mediciones
+  llegaron antes de que empiece la prueba.
+  \item \textbf{Sesiones y comidas:} los datos no dicen cuándo llegaron. Se
+  supone que las comidas se registran al prepararlas y que las sesiones llegan
+  antes de las 00:00 de d + 1. Si una sesión o comida llega más tarde, la fila
+  usa un dato que aún no se conocía.
+\end{itemize}
+
+\pregunta{¿Cómo se separan entrenamiento y evaluación en el tiempo?} Por la fecha
+que se predice. El modelo aprende con las fechas más antiguas (entrenamiento) y
+se evalúa con las más recientes (prueba):
+\begin{itemize}
+  \item \textbf{Entrenamiento:} 5714 filas, hasta el 2008-02-02: las 42 fechas
+  más antiguas de 53. El modelo, una regresión lineal, usa
+  5498, porque la primera fila de cada
+  usuario no tiene
+  filas anteriores en la tabla para calcular su promedio.
+  \item \textbf{Dos días sin usar:} 255 filas, para que lleguen los datos
+  atrasados\footnote{Hagedorn, \emph{Clase 05}, pág. 38:
+  \textquotedbl{}Si una etiqueta tarda en conocerse, exigimos que esté
+  disponible al simular el entrenamiento y dejamos una separación entre
+  períodos cuando sea necesario\textquotedbl{}.}. De las 716023 mediciones de
+  frecuencia cardíaca de entrenamiento, 1023 llegaron después del 2008-02-02 y
+  ninguna desde el 2008-02-05.
+  \item \textbf{Prueba:} 1232 filas, desde el 2008-02-05.
+  \item \textbf{Cálculos:} los coeficientes de la regresión, los promedios por usuario y
+  la mediana de todos los usuarios se calculan solo con entrenamiento\footnote{Hagedorn,
+  \emph{Clase 05}, pág. 39: \textquotedbl{}Calculamos los parámetros solo con
+  entrenamiento\textquotedbl{}.}.
+  \item \textbf{Usuarios:} los 203 de prueba también están en entrenamiento,
+  porque se predicen fechas futuras de usuarios que ya tienen
+  reloj\footnote{Hagedorn, \emph{Clase 05}, pág. 38: \textquotedbl{}Si una
+  entidad aparece en varios cortes, controlamos su solapamiento según el uso
+  esperado\textquotedbl{}.}.
+  \item \textbf{Sin período de validación,} porque hay una sola versión del
+  modelo\footnote{Hagedorn, \emph{Clase 05}, pág. 37:
+  \textquotedbl{}Validación. Elegimos variables, configuración y umbral si
+  corresponde\textquotedbl{}.}.
+\end{itemize}
+
+\pregunta{¿Cómo se reproduce exactamente este dataset en seis meses?} Se guardan
+los datos originales, fuera de git, y la versión del código, en git; con ambos se
+procesan los datos otra vez. El archivo \texttt{manifiesto.json} que se entrega permite comprobar que la tabla nueva es igual a
+la original\footnote{Hagedorn, \emph{Clase 05}, pág. 40:
+\textquotedbl{}El manifiesto de entrenamiento registra fuentes, versión del
+código, parámetros ajustados, esquema y fechas de corte\textquotedbl{}.}. Guarda:
+\begin{itemize}
+  \item \textbf{Huellas (SHA-256):} hay una de
+  los datos originales, una del código, una de las versiones de las bibliotecas
+  (\texttt{uv.lock}) y una de la tabla.
+  \item \textbf{Parámetros:} 7 días de historia, 80\% de las fechas para
+  entrenamiento (redondeado hacia abajo), 2 días sin usar, los coeficientes y la
+  mediana. No guarda los promedios por usuario, que se recalculan con la
+  tabla.
+  \item \textbf{Columnas y fechas:} el tipo de cada columna, el último día de
+  entrenamiento (2008-02-02) y el primero de prueba (2008-02-05).
+\end{itemize}
+Al leer, limpiar y resumir otra vez los datos originales y volver a armar la
+tabla, su huella es la misma. La tabla se guarda con 6 decimales, para reducir el riesgo de que la
+huella cambie por diferencias mínimas en las sumas.
+
+\section{6.2 Implementación}
+
+\pregunta{¿Cómo se construye la tabla de modelamiento?} En el notebook, después
+de armar las tablas de gold. Se combinan:
+\begin{itemize}
+  \item \textbf{De silver:} las mediciones del reloj, para contar solo los pasos
+  que llegaron a tiempo.
+  \item \textbf{De gold:} los hábitos y la frecuencia en reposo por usuario y
+  día, y la zona horaria de cada usuario.
+  \item \textbf{De bronze:} las comidas y recetas originales, para saber qué
+  comidas usan una receta que no está en el catálogo. Silver ya no tiene esas comidas.
+\end{itemize}
+El resultado, de 7201 filas, se guarda en gold.
+
+\pregunta{¿Qué predicciones se comparan?}
+\begin{itemize}
+  \item \textbf{Referencia trivial:} el promedio de la frecuencia en reposo del
+  usuario en sus filas de entrenamiento.
+  \item \textbf{Modelo base:} una regresión lineal con el promedio del usuario y
+  sus 10 hábitos.
+  \item \textbf{Mediana de todos los usuarios:} la mediana de la frecuencia en
+  reposo en las filas de entrenamiento, igual para todos. Muestra cuánto se pierde si no se
+  distingue al usuario.
+\end{itemize}
+
+\pregunta{¿Supera el modelo base a la referencia trivial?} No. En las 1232 filas
+de prueba, el modelo base se equivoca en promedio 0.3884 latidos por minuto y la
+referencia, 0.3863 (error absoluto medio):
+\begin{itemize}
+  \item \textbf{Los hábitos no ayudan en esta regresión:} agregarlos no reduce el
+  error\footnote{Hagedorn, \emph{Clase 05}, pág. 19: \textquotedbl{}Un
+  modelo base permite probar si una variable aporta señal después de considerar
+  otra\textquotedbl{}.}.
+  \item \textbf{En promedio, un usuario varía poco alrededor de su propio
+  promedio:} 0.46 latidos (desviación estándar), entre los usuarios con dos o más
+  filas de prueba. Entre todas las filas de prueba, la variación es de 7.15
+  latidos.
+  \item \textbf{Conocer al usuario casi basta:} su promedio explica una fracción
+  de 0.9945 de la variación en prueba ($R^2$).
+  \item \textbf{Predecir lo mismo para todos:} la mediana se equivoca en 5.6364
+  latidos, 14.6 veces el error de la referencia, porque no distingue a los
+  usuarios.
+\end{itemize}
+
+\pregunta{¿Qué tres indicadores muestra el dashboard?} Pasos diarios, minutos de
+sesión y nutrientes de las comidas (sodio, grasa saturada y fibra). Cada cuartil
+tiene 54 usuarios. La Figura 1 muestra los promedios.
+
+\begin{figure}[H]
 \centering
-\begin{tikzpicture}[node distance=0.35cm, caja/.style={draw=banda,fill=fondosuave,rounded corners,align=center,font=\small,text width=2.6cm,minimum height=0.9cm},flecha/.style={-{Stealth},draw=pizarra}]
-\node[caja,text width=2.25cm] (raw) {\shortstack{Fuentes\\+ Bronze\\CSV / JSONL\\Parquet}};
-\node[caja,right=of raw,text width=2.25cm] (etl) {\shortstack{Python +\\DuckDB\\lote + calidad}};
-\node[caja,right=of etl,text width=2.25cm] (gold) {\shortstack{Gold\\Parquet\\hechos + dim.}};
-\node[caja,right=of gold,text width=2.25cm] (ml) {\shortstack{Modelo\\datos +\\referencia}};
-\node[caja,right=of ml,text width=2.25cm] (dash) {\shortstack{Consumo\\dashboard\\por cuartil}};
-\draw[flecha] (raw)--(etl); \draw[flecha] (etl)--(gold); \draw[flecha] (gold)--(ml); \draw[flecha] (ml)--(dash);
-\node[caja,below=0.55cm of etl,xshift=2.8cm,text width=8cm] (ops) {\shortstack{Operaci\'on y gobierno: ejecuci\'on manual hoy;\\en producci\'on, orquestaci\'on diaria,\\reintento sin duplicados, supervisión, acceso por rol\\y versionado}};
-\draw[flecha,dashed] (ops)--(etl); \draw[flecha,dashed] (ops)--(ml);
-\end{tikzpicture}
-\caption{Arquitectura final elegida para el volumen observado.}
+\includegraphics[width=0.72\textwidth]{dashboard.pdf}
+\caption{Para cada usuario se promedian los días en que se pudo calcular su
+frecuencia en reposo (en los nutrientes, solo los que además tienen comidas
+registradas). Cada barra es el promedio de los usuarios del cuartil.}
 \end{figure}
 
-Estimamos un costo incremental local de US\$0 a 30 mensuales si reutilizamos el equipo, principalmente por electricidad y respaldos; esta cifra excluye las horas de trabajo. Para la alternativa administrada estimamos inicialmente US\$50 a 200 al mes para almacenamiento, catálogo, procesamiento ocasional y consultas de pocos usuarios. Los principales factores son la frecuencia de cómputo, el volumen retenido, los datos consultados, la transferencia y el uso de la plataforma de visualización. Son órdenes de magnitud para comparar, no cotizaciones de proveedores. No incluimos por ahora Spark administrado, un almacén de datos, MLflow ni recomendaciones automáticas: el volumen, el uso y la evidencia predictiva no justifican su costo ni complejidad.
-\section{Operación, recuperación y gobierno}
-Proponemos programar la carga diaria y publicar los resultados después de validar su calidad. El prototipo que preparamos se ejecuta manualmente como un lote completo. Para una versión productiva recomendamos registrar fechas, conteos y errores; al reintentar, reemplazar la partición afectada para evitar duplicados. Los lotes tardíos requerirían recalcular las fechas de medición y los días de usuario afectados. Ante una falla, conservaríamos la última partición publicada y reprocesaríamos los datos originales. También monitorearíamos retrasos, duplicados, valores nulos de frecuencia cardíaca, cobertura nocturna, comidas sin receta y cambios en las distribuciones por modelo. Las alertas iniciarían una revisión, sin activar recomendaciones ni reentrenamiento automático.
+\pregunta{¿Qué significa para el objetivo?} Los hábitos comparados no bastan para
+decidir qué promover:
+\begin{itemize}
+  \item \textbf{El grupo de frecuencia más baja no se distingue:} el cuartil 1 no
+  tiene el valor más alto ni el más bajo en ninguno de los cinco gráficos.
+  \item \textbf{No hay un orden:} ningún indicador sube ni baja en orden del
+  cuartil 1 al 4. El cuartil 4, el de frecuencia más alta, tiene el valor más
+  alto en los cinco gráficos, por ejemplo, 8822 pasos y 16.0 minutos de sesión.
+  \item \textbf{Las recetas tampoco distinguen a los grupos:} ninguna se preparó
+  más de 4 veces en un cuartil, entre 15889 comidas de los cuatro.
+  \item \textbf{Los hábitos de una semana} no mejoran, en esta regresión, la
+  predicción que da el promedio del usuario.
+  \item \textbf{Límite:} no se compara el tipo de actividad (caminar, correr,
+  bicicleta, fuerza), de modo que queda sin responder qué actividades promover.
+  \item \textbf{Decisión:} se mantiene el dashboard, porque muestra que los
+  indicadores no ordenan a los cuartiles. La predicción no se usa para
+  recomendar.
+\end{itemize}
 
-Proponemos limitar el acceso a identificadores seudónimos al equipo de datos y mostrar en el dashboard solo resultados agregados, sin identificadores individuales. El acceso por rol, una política de retención acordada con los responsables de los datos y la separación de fuentes y derivados ayudarían a reducir la exposición. Antes de un uso real, recomendamos obtener autorización, revisar la privacidad, trabajar con datos representativos y validar los resultados con especialistas. No usamos estos análisis para diagnosticar ni para afirmar que ciertos alimentos o hábitos reducen enfermedades.
-\textbf{Reproducibilidad:} el notebook de E2 procesa las fuentes y genera los resultados Gold y la tabla para el análisis secundario de E3. El notebook de E3 permite reconstruir por separado esa tabla y la evaluación del modelo. Los productos derivados se guardan en \texttt{datos/processed/e3/}.\end{document}
+\anexo{1}{Bibliografía}
+
+\textbf{Material del curso} (Sebastián Hagedorn, INF3862 Plataformas Big Data
+para Data Science, 2026):
+\begin{enumerate}
+  \item \emph{Clase 05: Preparación de datos para Data Science y ML}, págs. 19,
+  37, 38, 39, 40 y 46: modelo base (6.2); particiones, separación temporal,
+  ajuste con entrenamiento, manifiesto y consultas point-in-time (6.1).
+\end{enumerate}
+
+\end{document}

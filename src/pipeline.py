@@ -1,6 +1,6 @@
 """Pipeline del proyecto: capas bronze, silver y gold con DuckDB.
 
-Cada función pública es una tarea del DAG de la E2 y se puede volver a
+Cada función pública es una tarea del DAG y se puede volver a
 ejecutar sin duplicar registros: reescribe completa la carpeta que produce.
 """
 
@@ -40,6 +40,7 @@ class Pipeline:
             raise FileNotFoundError("Faltan los datos: ver datos/README.md")
         self.con = duckdb.connect()
         self.con.sql("set preserve_insertion_order = false")
+        self.con.sql("set TimeZone = 'UTC'")   # las fechas no dependen de la hora del equipo
         self.calidad = {}     # regla de calidad: registros que afecta
         self.tiempos = {}     # tarea del DAG: segundos
 
@@ -200,7 +201,7 @@ class Pipeline:
         self._escribir("select * from sesiones", self.silver / "sesiones")
         self._escribir("select * from comidas", self.silver / "comidas")
 
-    # Tarea 3: gold. Hechos y dimensiones del modelo de la E1, particionados por mes.
+    # Tarea 3: gold. Hechos y dimensiones, particionados por mes.
     def construir_gold(self):
         noche = f"between {HORAS_NOCHE[0]} and {HORAS_NOCHE[1]}"
         minimo = " ".join(f"when '{modelo}' then {n}" for modelo, n in MINUTOS_MIN_HORA.items())
