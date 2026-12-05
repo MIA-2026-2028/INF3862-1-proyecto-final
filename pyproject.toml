@@ -6,6 +6,8 @@ requires-python = ">=3.12"
 dependencies = [
     "duckdb",
     "jupyterlab",
+    "matplotlib>=3.11.2",
     "pandas",
     "pyarrow",
+    "scikit-learn>=1.9.1",
 ]
