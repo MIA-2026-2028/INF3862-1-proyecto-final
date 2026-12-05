@@ -1,235 +1,165 @@
-"""Dataset y modelo base E3, con partición temporal y sin fuga de información.
+"""Tabla de modelamiento y modelo base, sobre silver y gold.
 
-Lee hecho_usuario_dia de la capa gold que produce src/pipeline.py.
+Una fila por usuario y día d: variables de los 7 días que terminan en d, con
+lo recibido antes de las 00:00 locales de d + 1, y como objetivo la frecuencia
+cardíaca en reposo de d + 1.
 """
 
-from __future__ import annotations
-
-import csv
 import hashlib
 import json
-import math
-import statistics
-from datetime import date, timedelta
 from pathlib import Path
 
 import duckdb
+import pandas as pd
+from sklearn.linear_model import LinearRegression
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+
+DIAS_VENTANA = 7          # días de historia de cada fila
+FRACCION_TRAIN = 0.8      # fechas objetivo más antiguas que van a entrenamiento
+DIAS_SEPARACION = 2       # días entre entrenamiento y prueba
+DECIMALES = 6             # redondeo de la tabla
+VARIABLES = ["pasos_7d", "minutos_sesion_7d", "comidas_7d", "porciones_7d", "calorias_7d",
+             "sodio_7d", "grasa_saturada_7d", "azucar_7d", "fibra_7d", "proteina_7d"]
+
+# pasos: solo mediciones recibidas antes del corte (fecha local de recepción <= d);
+# sesiones y comidas no traen fecha de recepción y se toman de hecho_usuario_dia
+CONSULTA_TABLA = """
+WITH med AS (
+  SELECT m.usuario_key,
+         CAST(timezone(u.zona_horaria, m.ts_medicion) AS DATE) AS dia,
+         CAST(timezone(u.zona_horaria, m.ts_recepcion) AS DATE) AS dia_recepcion,
+         m.pasos
+  FROM {silver_mediciones} m JOIN {dim_usuario} u USING (usuario_key)),
+filas AS (
+  SELECT usuario_key, fecha_key - 1 AS hasta, fc_reposo AS objetivo_fc_reposo
+  FROM {hecho} WHERE fc_reposo IS NOT NULL),
+pasos AS (
+  SELECT f.usuario_key, f.hasta, m.dia, SUM(m.pasos) AS pasos
+  FROM filas f JOIN med m ON m.usuario_key = f.usuario_key
+   AND m.dia BETWEEN f.hasta - {dias} + 1 AND f.hasta AND m.dia_recepcion <= f.hasta
+  GROUP BY ALL),
+ventana_pasos AS (
+  SELECT usuario_key, hasta, SUM(pasos) / {dias} AS pasos_7d, COUNT(*) AS dias_con_pasos
+  FROM pasos GROUP BY ALL),
+-- comidas con receta fuera del catálogo: silver no las guarda, se leen de bronze
+sin_receta AS (
+  SELECT c.AuthorId AS usuario_key, CAST(timezone(u.zona_horaria, c.fecha_hora) AS DATE) AS dia
+  FROM {bronze_comidas} c JOIN {dim_usuario} u ON u.usuario_key = c.AuthorId
+  WHERE c.RecipeId NOT IN (SELECT RecipeId FROM {bronze_recetas})),
+ventana_dia AS (
+  SELECT f.usuario_key, f.hasta,
+         SUM(COALESCE(h.minutos_sesion, 0)) / {dias} AS minutos_sesion_7d,
+         SUM(h.numero_comidas) AS comidas_7d, SUM(h.porciones) AS porciones_7d,
+         SUM(COALESCE(h.calorias_consumidas, 0)) AS calorias_7d, SUM(COALESCE(h.sodio, 0)) AS sodio_7d,
+         SUM(COALESCE(h.grasa_saturada, 0)) AS grasa_saturada_7d, SUM(COALESCE(h.azucar, 0)) AS azucar_7d,
+         SUM(COALESCE(h.fibra, 0)) AS fibra_7d, SUM(COALESCE(h.proteina, 0)) AS proteina_7d
+  FROM filas f JOIN {hecho} h ON h.usuario_key = f.usuario_key
+   AND h.fecha_key BETWEEN f.hasta - {dias} + 1 AND f.hasta
+  GROUP BY ALL)
+SELECT f.usuario_key, f.hasta AS fecha_variables_hasta, f.hasta + 1 AS fecha_objetivo,
+       ROUND(p.pasos_7d, {dec}) AS pasos_7d, {columnas},
+       ROUND(f.objetivo_fc_reposo, {dec}) AS objetivo_fc_reposo
+FROM filas f
+JOIN ventana_pasos p USING (usuario_key, hasta)
+JOIN ventana_dia d USING (usuario_key, hasta)
+WHERE p.dias_con_pasos = {dias}
+  AND NOT ({excluir} AND EXISTS (SELECT 1 FROM sin_receta x WHERE x.usuario_key = f.usuario_key
+                                 AND x.dia BETWEEN f.hasta - {dias} + 1 AND f.hasta))
+ORDER BY fecha_objetivo, usuario_key
+"""
 
 
-BASE_FEATURES = ["pasos_7d_promedio", "minutos_sesion_7d_promedio", "comidas_7d", "porciones_7d"]
-NUTRIENT_SOURCE = {
-    "calorias_consumidas": "calorias_7d",
-    "sodio": "sodio_7d",
-    "grasa_saturada": "grasa_saturada_7d",
-    "azucar": "azucar_7d",
-    "fibra": "fibra_7d",
-    "proteina": "proteina_7d",
-}
+def huella(archivos) -> str:
+    """sha256 del contenido de los archivos, en orden de ruta."""
+    h = hashlib.sha256()
+    for archivo in sorted(archivos):
+        h.update(archivo.read_bytes())
+    return h.hexdigest()
 
 
-def num(value):
-    try:
-        if value in (None, ""):
-            return None
-        x = float(value)
-        return x if math.isfinite(x) else None
-    except (TypeError, ValueError):
-        return None
+def construir_tabla(raiz: Path, excluir_sin_receta: bool = True) -> pd.DataFrame:
+    gold, silver = raiz / "datos" / "gold", raiz / "datos" / "silver"
+    bronze = raiz / "datos" / "datos_proyecto_INF3862"
+    leer = lambda carpeta: f"read_parquet('{carpeta}/**/*.parquet', hive_partitioning = true)"
+    consulta = CONSULTA_TABLA.format(
+        silver_mediciones=leer(silver / "mediciones"), dim_usuario=leer(gold / "dim_usuario"),
+        hecho=leer(gold / "hecho_usuario_dia"),
+        bronze_comidas=f"read_csv('{bronze}/wearable/comidas.csv', types = {{'fecha_hora': 'TIMESTAMPTZ'}})",
+        bronze_recetas=f"read_parquet('{bronze}/foodcom/recipes.parquet')",
+        dias=DIAS_VENTANA, dec=DECIMALES, excluir=excluir_sin_receta,
+        columnas=", ".join(f"ROUND(d.{v}, {DECIMALES}) AS {v}" for v in VARIABLES[1:]))
+    con = duckdb.connect()
+    con.sql("SET TimeZone = 'UTC'")
+    return con.sql(consulta).df()
 
 
-def write_csv(path: Path, rows):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if not rows:
-        path.write_text("", encoding="utf-8")
-        return
-    with path.open("w", encoding="utf-8-sig", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
-        writer.writeheader()
-        writer.writerows(rows)
+def separar_por_fecha(tabla: pd.DataFrame):
+    """Entrenamiento, días de separación y prueba, en orden de fecha objetivo."""
+    fechas = sorted(tabla["fecha_objetivo"].unique())
+    corte = fechas[int(len(fechas) * FRACCION_TRAIN) - 1]
+    inicio_test = corte + pd.Timedelta(days=DIAS_SEPARACION + 1)
+    particion = pd.Series("separacion", index=tabla.index)
+    particion[tabla["fecha_objetivo"] <= corte] = "train"
+    particion[tabla["fecha_objetivo"] >= inicio_test] = "test"
+    return tabla.assign(particion=particion), corte, inicio_test
 
 
-def solve_linear_system(matrix, vector):
-    """Gaussian elimination with pivoting; matrix is tiny (<= 11 x 11)."""
-    a = [list(map(float, row)) + [float(vector[i])] for i, row in enumerate(matrix)]
-    n = len(a)
-    for col in range(n):
-        pivot = max(range(col, n), key=lambda r: abs(a[r][col]))
-        if abs(a[pivot][col]) < 1e-12:
-            a[pivot][col] += 1e-8
-        a[col], a[pivot] = a[pivot], a[col]
-        denom = a[col][col]
-        if abs(denom) < 1e-12:
-            raise ValueError("Diseño singular: no es posible ajustar la regresión base")
-        for j in range(col, n + 1):
-            a[col][j] /= denom
-        for r in range(n):
-            if r == col:
-                continue
-            factor = a[r][col]
-            for j in range(col, n + 1):
-                a[r][j] -= factor * a[col][j]
-    return [a[i][n] for i in range(n)]
+def metricas(y, prediccion) -> dict:
+    return {"mae": mean_absolute_error(y, prediccion),
+            "rmse": mean_squared_error(y, prediccion) ** 0.5,
+            "r2": r2_score(y, prediccion)}
 
 
-def fit_ols(train_rows, feature_names):
-    means, scales = {}, {}
-    for feature in feature_names:
-        vals = [r[feature] for r in train_rows]
-        means[feature] = statistics.fmean(vals)
-        sd = statistics.pstdev(vals)
-        scales[feature] = sd if sd > 1e-10 else 1.0
-    width = len(feature_names) + 1
-    xtx = [[0.0] * width for _ in range(width)]
-    xty = [0.0] * width
-    for row in train_rows:
-        x = [1.0] + [(row[f] - means[f]) / scales[f] for f in feature_names]
-        y = row["target_fc_reposo"]
-        for i in range(width):
-            xty[i] += x[i] * y
-            for j in range(width):
-                xtx[i][j] += x[i] * x[j]
-    # Small numerical regularization, excluding the intercept.
-    for i in range(1, width):
-        xtx[i][i] += 1e-6
-    return solve_linear_system(xtx, xty), means, scales
+def ejecutar(raiz: Path) -> dict:
+    tabla, corte, inicio_test = separar_por_fecha(construir_tabla(raiz))
+    train, test = tabla[tabla["particion"] == "train"], tabla[tabla["particion"] == "test"]
+    objetivo = "objetivo_fc_reposo"
+    y = test[objetivo]
 
+    # en entrenamiento, el promedio usa solo las filas anteriores del mismo usuario (la tabla viene por fecha)
+    promedio_previo = train.groupby("usuario_key")[objetivo].transform(lambda v: v.expanding().mean().shift())
+    x_train = train[VARIABLES].assign(promedio_usuario=promedio_previo).dropna()
+    modelo = LinearRegression().fit(x_train, train.loc[x_train.index, objetivo])
 
-def predict_ols(row, beta, means, scales, feature_names):
-    return beta[0] + sum(beta[i + 1] * ((row[f] - means[f]) / scales[f]) for i, f in enumerate(feature_names))
-
-
-def run_model(repo_root: str | Path | None = None, input_path: str | Path | None = None, output_dir: str | Path | None = None):
-    root = Path(repo_root or Path(__file__).resolve().parents[1]).resolve()
-    source = Path(input_path) if input_path else root / "datos" / "gold" / "hecho_usuario_dia"
-    output = Path(output_dir) if output_dir else root / "datos" / "gold" / "modelamiento"
-    if not source.exists():
-        raise FileNotFoundError(f"No encuentro {source}; ejecuta primero el pipeline de E2.")
-    consulta = duckdb.sql(f"""
-        select * replace (usuario_key::varchar as usuario_key, strftime(fecha_key, '%Y-%m-%d') as fecha_key)
-        from read_parquet('{source}/**/*.parquet', hive_partitioning = true)""")
-    raw_rows = [dict(zip(consulta.columns, fila)) for fila in consulta.fetchall()]
-    by_user = {}
-    for row in raw_rows:
-        by_user.setdefault(row["usuario_key"], {})[date.fromisoformat(row["fecha_key"])] = row
-
-    features = list(BASE_FEATURES)
-    # A blank nutrient on a day without meal events means zero nutrients were
-    # recorded in the app that day; it does not mean zero total dietary intake.
-    # Require nutrient coverage on at least 95% of days with meal events.
-    meal_days = [r for r in raw_rows if (num(r.get("numero_comidas")) or 0.0) > 0]
-    for source_name, target_name in NUTRIENT_SOURCE.items():
-        nonblank = sum(1 for r in meal_days if num(r.get(source_name)) is not None)
-        if meal_days and nonblank >= int(0.95 * len(meal_days)):
-            features.append(target_name)
-
-    dataset = []
-    for user_id, user_days in by_user.items():
-        days = sorted(user_days)
-        for idx in range(6, len(days) - 1):
-            window_dates = [days[j] for j in range(idx - 6, idx + 1)]
-            if any(window_dates[j + 1] != window_dates[j] + timedelta(days=1) for j in range(6)):
-                continue
-            target_row = user_days[days[idx + 1]]
-            target = num(target_row.get("fc_reposo"))
-            if target is None:
-                continue
-            window = [user_days[d] for d in window_dates]
-            # un día sin mediciones del reloj no tiene pasos: la ventana no se usa
-            if any(num(r.get("pasos")) is None for r in window):
-                continue
-            feat = {
-                "pasos_7d_promedio": statistics.fmean(num(r.get("pasos")) or 0.0 for r in window),
-                "minutos_sesion_7d_promedio": statistics.fmean(num(r.get("minutos_sesion")) or 0.0 for r in window),
-                "comidas_7d": sum(num(r.get("numero_comidas")) or 0.0 for r in window),
-                "porciones_7d": sum(num(r.get("porciones")) or 0.0 for r in window),
-            }
-            nutrient_window_complete = True
-            for source_name, target_name in NUTRIENT_SOURCE.items():
-                if target_name in features:
-                    total = 0.0
-                    for day_row in window:
-                        meal_count = num(day_row.get("numero_comidas")) or 0.0
-                        nutrient_value = num(day_row.get(source_name))
-                        if meal_count == 0:
-                            continue  # zero logged meal events, not zero total diet
-                        if nutrient_value is None:
-                            nutrient_window_complete = False
-                            break
-                        total += nutrient_value
-                    feat[target_name] = total
-            if not nutrient_window_complete:
-                continue
-            dataset.append({
-                "usuario_key": user_id,
-                "fecha_features_hasta": days[idx].isoformat(),
-                "fecha_objetivo": days[idx + 1].isoformat(),
-                **feat,
-                "target_fc_reposo": target,
-                "particion": "pendiente",
-            })
-
-    # Hold out the last 20% of distinct target dates. Feature windows end
-    # strictly before the target day, so no future observation enters a row.
-    target_dates = sorted({r["fecha_objetivo"] for r in dataset})
-    if len(target_dates) < 5:
-        raise ValueError("Se requieren al menos cinco fechas objetivo para un corte temporal")
-    cutoff_index = max(0, min(len(target_dates) - 2, int(len(target_dates) * 0.8) - 1))
-    cutoff_date = target_dates[cutoff_index]
-    for row in dataset:
-        row["particion"] = "train" if row["fecha_objetivo"] <= cutoff_date else "test"
-
-    train_rows = [r for r in dataset if r["particion"] == "train"]
-    test_rows = [r for r in dataset if r["particion"] == "test"]
-    train_users = sorted({r["usuario_key"] for r in train_rows})
-    test_users = sorted({r["usuario_key"] for r in test_rows})
-    if not train_rows or not test_rows:
-        raise ValueError(f"Partición insuficiente: train={len(train_rows)}, test={len(test_rows)}")
-    beta, means, scales = fit_ols(train_rows, features)
-    baseline = statistics.median(r["target_fc_reposo"] for r in train_rows)
-    predictions = []
-    for row in test_rows:
-        pred = predict_ols(row, beta, means, scales, features)
-        predictions.append({**row, "prediccion_mediana": baseline, "prediccion_ols": pred,
-                            "error_abs_ols": abs(row["target_fc_reposo"] - pred)})
-
-    y = [r["target_fc_reposo"] for r in test_rows]
-    p_base = [baseline] * len(y)
-    p_ols = [r["prediccion_ols"] for r in predictions]
-    def metrics(preds):
-        mae = statistics.fmean(abs(a - b) for a, b in zip(y, preds))
-        rmse = math.sqrt(statistics.fmean((a - b) ** 2 for a, b in zip(y, preds)))
-        mean_y = statistics.fmean(y)
-        total = sum((a - mean_y) ** 2 for a in y)
-        residual = sum((a - b) ** 2 for a, b in zip(y, preds))
-        return {"mae_bpm": round(mae, 4), "rmse_bpm": round(rmse, 4),
-                "r2": round(1 - residual / total, 4) if total else None}
-
-    output.mkdir(parents=True, exist_ok=True)
-    write_csv(output / "dataset_modelamiento.csv", dataset)
-    write_csv(output / "predicciones_test.csv", predictions)
-    metrics_json = {
-        "objetivo": "frecuencia cardíaca en reposo del día siguiente (bpm)",
-        "ventana_features": "7 días anteriores; no incluye frecuencia cardíaca como predictor",
-        "particion": f"temporal global: train hasta {cutoff_date}; test posterior. Los usuarios pueden aparecer en ambos periodos; ninguna variable posterior a fecha_features_hasta se usa como predictor",
-        "fecha_corte_temporal": cutoff_date,
-        "features": features,
-        "nutrition_feature_policy": "7-day sums over matched, logged meals; no-meal days contribute zero recorded intake; windows with meal events missing nutrient joins are excluded",
-        "n_rows_total": len(dataset),
-        "n_rows_train": len(train_rows),
-        "n_rows_test": len(test_rows),
-        "n_users_train": len(train_users),
-        "n_users_test": len(test_users),
-        "usuarios_compartidos_train_test": len(set(train_users) & set(test_users)),
-        "baseline_mediana_train": round(baseline, 4),
-        "baseline": metrics(p_base),
-        "ols": metrics(p_ols),
-        "coeficientes_ols_estandarizados": {"intercept": beta[0], **dict(zip(features, beta[1:]))},
-        "nota": "Modelo exploratorio sobre registros de wearables y comidas; los nutrientes representan comidas registradas con receta coincidente, no la dieta completa. No identifica causalidad ni es una recomendación médica.",
+    # en prueba, el promedio de cada usuario es el de todo el entrenamiento
+    promedio_usuario = train.groupby("usuario_key")[objetivo].mean()
+    x_test = test[VARIABLES].assign(promedio_usuario=test["usuario_key"].map(promedio_usuario))
+    if x_test["promedio_usuario"].isna().any():
+        raise ValueError("Hay usuarios de prueba sin filas de entrenamiento")
+    mediana = train[objetivo].median()
+    resultado = {
+        "filas": len(tabla), "filas_train": len(train), "filas_ajuste_regresion": len(x_train),
+        "filas_separacion": int((tabla["particion"] == "separacion").sum()), "filas_test": len(test),
+        "usuarios": tabla["usuario_key"].nunique(),
+        "usuarios_train": train["usuario_key"].nunique(), "usuarios_test": test["usuario_key"].nunique(),
+        "fecha_corte": str(corte.date()), "inicio_test": str(inicio_test.date()),
+        "desviacion_objetivo_test": y.std(),
+        "desviacion_dentro_usuario_test": test.groupby("usuario_key")[objetivo].std().mean(),
+        "metricas": {
+            "mediana de todos los usuarios": metricas(y, [mediana] * len(test)),
+            "promedio histórico del usuario": metricas(y, x_test["promedio_usuario"]),
+            "promedio del usuario más hábitos": metricas(y, modelo.predict(x_test)),
+        },
     }
-    (output / "metricas_modelo.json").write_text(json.dumps(metrics_json, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(json.dumps(metrics_json, ensure_ascii=False, indent=2))
-    return metrics_json
 
-
-if __name__ == "__main__":
-    run_model()
+    destino = raiz / "datos" / "gold" / "modelamiento"
+    destino.mkdir(parents=True, exist_ok=True)
+    tabla.to_parquet(destino / "tabla_modelamiento.parquet", index=False)
+    bronze = raiz / "datos" / "datos_proyecto_INF3862"
+    visibles = [a for a in bronze.rglob("*") if a.is_file() and not a.name.startswith(".")]
+    manifiesto = {
+        **resultado,
+        "variables": VARIABLES, "dias_ventana": DIAS_VENTANA, "fraccion_train": FRACCION_TRAIN,
+        "dias_separacion": DIAS_SEPARACION, "decimales": DECIMALES,
+        "esquema": {columna: str(tipo) for columna, tipo in tabla.dtypes.items()},
+        "parametros_ajustados": {
+            "mediana": mediana, "intercepto": modelo.intercept_,
+            "coeficientes": dict(zip(x_train.columns, modelo.coef_)),
+            "promedio_usuario": {str(u): v for u, v in promedio_usuario.items()}},
+        "huella_bronze": huella(visibles),
+        "huella_codigo": huella(Path(__file__).resolve().parent.glob("*.py")),
+        "huella_uv_lock": huella([raiz / "uv.lock"]),
+        "huella_tabla": huella([destino / "tabla_modelamiento.parquet"]),
+    }
+    (destino / "manifiesto.json").write_text(json.dumps(manifiesto, indent=2, default=float), encoding="utf-8")
+    return {**resultado, "huella_tabla": manifiesto["huella_tabla"]}
