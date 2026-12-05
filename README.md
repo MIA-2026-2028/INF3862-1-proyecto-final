@@ -82,8 +82,9 @@ el volumen de cada fuente y las cifras del universo del dashboard.
 El notebook principal es `notebooks/proyecto.ipynb`. Corre de principio a fin
 el pipeline de `src/pipeline.py` (bronze, silver y gold), las consultas 4, 5
 y 6 de la E1 (`src/consultas.py`), la medición de CSV frente a Parquet, el
-análisis de escala, y el modelo base (`src/modelamiento.py`) y el dashboard de la E3. Escribe
-las capas en `datos/silver/` y `datos/gold/`, que git ignora. Con el entorno
+análisis de escala, el modelo base (`src/modelamiento.py`), el dashboard y el enmascarado de la E3. Escribe
+las capas en `datos/silver/` y `datos/gold/` y la copia enmascarada en
+`datos/gold_publicado/`, que git ignora. Con el entorno
 levantado y los datos ubicados:
 
 ```bash
@@ -133,8 +134,8 @@ assets/            logo de la portada
 datos/README.md    cómo obtener y ubicar los datos
 entregas/E1/       informe.tex, informe.pdf y anexos/verificacion_datos.py
 entregas/E2/       informe.tex, informe.pdf y src/ (copia fija del notebook y los módulos)
-entregas/E3/       informe.tex, informe.pdf, dashboard.pdf y src/ (copia fija del notebook y los módulos)
+entregas/E3/       informe.tex, informe.pdf, dashboard.pdf, anexos/arquitectura.drawio (diagrama editable) con su PDF, y src/ (copia fija del notebook y los módulos)
 notebooks/         proyecto.ipynb, el notebook principal de E2 y E3
-src/               pipeline.py, consultas.py y modelamiento.py
+src/               pipeline.py, consultas.py, modelamiento.py y enmascarar.py
 datos/             dataset del proyecto (bronze) y capas silver y gold; solo README.md en git
 ```

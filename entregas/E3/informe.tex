@@ -10,10 +10,9 @@
 \section{Objetivo, datos y pipeline}
 
 Una aplicación de recetas recibe datos de los relojes inteligentes de sus
-usuarios y registra las recetas que preparan. Los datos de los relojes y
-de las comidas son sintéticos, creados por el curso: 300 usuarios en un período
-de 61 días. Las recetas son las
-522517 del catálogo de Food.com.
+usuarios y registra las recetas que preparan. Los datos cubren a 300
+usuarios durante 61 días. Los datos de los relojes y de las comidas son
+sintéticos: no son de personas reales. Las 522517 recetas vienen del catálogo de Food.com.
 
 \begin{itemize}
   \item \textbf{Objetivo:} comparar los hábitos de los usuarios según su
@@ -23,10 +22,10 @@ de 61 días. Las recetas son las
   persona descansa. Es el promedio de las mediciones entre las 2:00 y las 4:59,
   en la hora local del usuario, sin contar sesiones de ejercicio.
   \begin{itemize}
-    \item Horas que cuentan: las que tienen mediciones suficientes para cubrir
-    al menos media hora. Fuera de las sesiones, el reloj Pulso S mide cada
+    \item \emph{Horas que cuentan:} las que tienen mediciones suficientes para cubrir
+    al menos media hora. Hay dos modelos de reloj: fuera de las sesiones, Pulso S mide cada
     minuto (30 mediciones) y el FitBand 2, cada 5 minutos (6 mediciones).
-    \item Alcance: se pudo calcular para 216 de los 300 usuarios con reloj, en
+    \item \emph{Alcance:} se pudo calcular para 216 de los 300 usuarios con reloj, en
     11823 días sumando los de todos.
   \end{itemize}
   \item \textbf{Resultado:} un dashboard para el equipo de nutrición. Ordena a
@@ -38,9 +37,9 @@ de 61 días. Las recetas son las
   predicción sigue a cada usuario en el tiempo.
   \item \textbf{Pipeline:} los datos pasan por tres capas, leídas y procesadas con DuckDB:
   \begin{itemize}
-    \item Bronze: los archivos originales, sin cambios.
-    \item Silver: los datos limpios, sin repetidos, en Parquet.
-    \item Gold: tablas listas para consultar, en Parquet. La principal es
+    \item \emph{Bronze:} los archivos originales, sin cambios.
+    \item \emph{Silver:} los datos limpios, sin repetidos, en Parquet.
+    \item \emph{Gold:} tablas listas para consultar, en Parquet. La principal es
     \texttt{hecho\_usuario\_dia}, con 17497 filas: una por cada usuario y día
     con mediciones del reloj o comidas.
   \end{itemize}
@@ -64,7 +63,7 @@ pudo calcular.
 \begin{tabularx}{\textwidth}{|L{3.4cm}|L{3.6cm}|Y|}\hline
 \enc{\textbf{Variable}} & \enc{\textbf{Tabla}} & \enc{\textbf{Transformación}}\\\hline
 \texttt{pasos\_7d} & Silver, \texttt{mediciones} & Pasos de los 7 días que
-terminan en d, divididos por 7. Solo cuentan los que llegaron a la aplicación antes
+terminan en d, divididos por 7. Solo cuentan los que llegaron antes
 de las 00:00 de d + 1\\\hline
 \texttt{minutos\_sesion\_7d} & Gold, \texttt{hecho\_usuario\_dia} & Minutos de
 ejercicio por día, en promedio. Un día sin sesión cuenta 0; una sesión cuenta en
@@ -76,11 +75,11 @@ el día en que empieza\\\hline
 \texttt{hecho\_usuario\_dia} & Suma en los 7 días de los nutrientes de cada
 comida: los de una porción multiplicados por las porciones. Un día sin comidas
 suma 0\\\hline
-\texttt{promedio\_usuario} & Se calcula con esta tabla al entrenar; no se guarda en ella & Promedio de la
-frecuencia en reposo del usuario en sus filas de entrenamiento (las fechas más
-antiguas, con las que aprende el modelo). En cada fila de
-entrenamiento, el promedio usa solo las filas anteriores del usuario, para no
-incluir el valor que se predice\\\hline
+\texttt{promedio\_usuario} & Se calcula con esta tabla al entrenar; no se guarda en ella & Frecuencia en
+reposo promedio del usuario. En prueba, de todas sus filas de entrenamiento (las
+fechas más antiguas, con las que aprende el modelo). En cada fila de
+entrenamiento, solo de sus filas anteriores, para no incluir el valor que se
+predice\\\hline
 \end{tabularx}
 \endgroup
 
@@ -88,42 +87,39 @@ incluir el valor que se predice\\\hline
   \item \textbf{Días que quedan fuera:} de los 11823 días con frecuencia en
   reposo, 4622:
   \begin{itemize}
-    \item 4513, porque falta al menos uno de los 7 días anteriores: los datos o
-    el usuario recién empezaban, no hay mediciones de ese día o no llegaron a
-    tiempo.
+    \item 4513, porque falta al menos uno de los 7 días que terminan en d: son
+    los primeros días del período o del reloj del usuario, no hay mediciones de ese día o llegaron
+    después de las 00:00 de d + 1.
     \item 109, porque una comida de los 7 días usa una receta que no está en el
-    catálogo y no se conocen sus nutrientes.
+    catálogo, sin nutrientes conocidos.
   \end{itemize}
-  \item \textbf{Alcance de los nutrientes:} solo cuentan las comidas registradas
-  en la aplicación, no todo lo que la persona come.
+  \item \textbf{Alcance de los nutrientes:} solo cuentan las comidas registradas,
+  no todo lo que la persona come.
 \end{itemize}
 
 \pregunta{¿Qué variable usa una ventana temporal?} Las diez de hábitos: resumen
 los 7 días que terminan en d. Siete días incluyen una vez cada día de la semana,
-de modo que cada fila tiene cinco días de lunes a viernes y dos de fin de semana.
+de modo que cada fila tiene cinco días de semana y dos de fin de semana.
 
 \pregunta{¿Qué datos no estarían disponibles al momento de predecir, y cómo
 se evita usarlos?} La predicción se hace a las 00:00 de d + 1, en la hora local
-del usuario. Lo que llega después todavía no se conoce\footnote{Hagedorn,
+del usuario, y no puede usar lo que llega después\footnote{Hagedorn,
 \emph{Clase 05}, pág. 46: \textquotedbl{}Al construir el dataset histórico, unimos por entidad y
-corte con las variables que se podían conocer entonces\textquotedbl{}.}:
+corte con las variables que se podían conocer entonces\textquotedbl{}.}. Cada dato se
+trata según lo que se sabe de su hora de llegada:
 \begin{itemize}
-  \item \textbf{Pasos que llegan tarde:} no se cuentan. Sumando las 7201 filas, el
-  2.07\% de los pasos llegó después de las 00:00 de d + 1. Ocurre en 4567 filas; en la
-  peor, llegó tarde el 34.78\% de sus pasos.
-  \item \textbf{Frecuencia cardíaca:} la de d + 1 es lo que se predice, de modo
-  que no se usa para predecir. El promedio del usuario usa solo fechas de
-  entrenamiento.
-  \item \textbf{Límite del promedio del usuario:} no revisa a qué hora llegó
-  cada medición. En entrenamiento hay 716023 mediciones de frecuencia cardíaca
-  entre las 2:00 y las 4:59, y 22059 (3.08\%) llegaron en un día posterior al
-  que se midieron, según la hora local del usuario. Los promedios que se usan en
-  la prueba no tienen este problema: todas las mediciones
-  llegaron antes de que empiece la prueba.
-  \item \textbf{Sesiones y comidas:} los datos no dicen cuándo llegaron. Se
-  supone que las comidas se registran al prepararlas y que las sesiones llegan
-  antes de las 00:00 de d + 1. Si una sesión o comida llega más tarde, la fila
-  usa un dato que aún no se conocía.
+  \item \textbf{Pasos: se quitan los que llegan después de las 00:00 de d + 1.} Son
+  el 2.07\% de los pasos de las 7201 filas. Pasa en 4567 filas; en la peor, son el
+  34.78\% de sus pasos.
+  \item \textbf{Sesiones y comidas: se usan todas,} porque los datos no dicen cuándo
+  llegaron. Se supone que llegan antes de las 00:00 de d + 1; si no, la fila usaría un
+  dato que aún no se conocía.
+  \item \textbf{Frecuencia cardíaca del día d + 1: no se usa,} porque es el valor que
+  el modelo debe adivinar.
+  \item \textbf{Promedio del usuario: usa solo fechas de entrenamiento,} sin revisar
+  cuándo llegó cada medición. De las 716023 mediciones nocturnas de entrenamiento, 22059 (3.08\%) llegaron uno o
+  más días después de la noche en que se midieron, en la hora local del usuario. La prueba no se afecta: todas
+  esas mediciones llegaron antes del 2008-02-05, su primer día.
 \end{itemize}
 
 \pregunta{¿Cómo se separan entrenamiento y evaluación en el tiempo?} Por la fecha
@@ -131,7 +127,7 @@ que se predice. El modelo aprende con las fechas más antiguas (entrenamiento) y
 se evalúa con las más recientes (prueba):
 \begin{itemize}
   \item \textbf{Entrenamiento:} 5714 filas, hasta el 2008-02-02: las 42 fechas
-  más antiguas de 53. El modelo, una regresión lineal, usa
+  más antiguas de las 53 que se predicen (80\%, redondeado hacia abajo). El modelo, una regresión lineal, usa
   5498, porque la primera fila de cada
   usuario no tiene
   filas anteriores en la tabla para calcular su promedio.
@@ -139,17 +135,17 @@ se evalúa con las más recientes (prueba):
   atrasados\footnote{Hagedorn, \emph{Clase 05}, pág. 38:
   \textquotedbl{}Si una etiqueta tarda en conocerse, exigimos que esté
   disponible al simular el entrenamiento y dejamos una separación entre
-  períodos cuando sea necesario\textquotedbl{}.}. De las 716023 mediciones de
-  frecuencia cardíaca de entrenamiento, 1023 llegaron después del 2008-02-02 y
+  períodos cuando sea necesario\textquotedbl{}.}. De las 716023 mediciones
+  nocturnas de entrenamiento, 1023 llegaron después del 2008-02-02 y
   ninguna desde el 2008-02-05.
   \item \textbf{Prueba:} 1232 filas, desde el 2008-02-05.
   \item \textbf{Cálculos:} los coeficientes de la regresión, los promedios por usuario y
-  la mediana de todos los usuarios se calculan solo con entrenamiento\footnote{Hagedorn,
+  la mediana de la frecuencia en reposo de todos los usuarios (una predicción de comparación, 6.2) se calculan solo con entrenamiento\footnote{Hagedorn,
   \emph{Clase 05}, pág. 39: \textquotedbl{}Calculamos los parámetros solo con
   entrenamiento\textquotedbl{}.}.
   \item \textbf{Usuarios:} los 203 de prueba también están en entrenamiento,
-  porque se predicen fechas futuras de usuarios que ya tienen
-  reloj\footnote{Hagedorn, \emph{Clase 05}, pág. 38: \textquotedbl{}Si una
+  porque se predicen fechas futuras de usuarios ya
+  conocidos\footnote{Hagedorn, \emph{Clase 05}, pág. 38: \textquotedbl{}Si una
   entidad aparece en varios cortes, controlamos su solapamiento según el uso
   esperado\textquotedbl{}.}.
   \item \textbf{Sin período de validación,} porque hay una sola versión del
@@ -158,25 +154,25 @@ se evalúa con las más recientes (prueba):
   corresponde\textquotedbl{}.}.
 \end{itemize}
 
-\pregunta{¿Cómo se reproduce exactamente este dataset en seis meses?} Se guardan
-los datos originales, fuera de git, y la versión del código, en git; con ambos se
-procesan los datos otra vez. El archivo \texttt{manifiesto.json} que se entrega permite comprobar que la tabla nueva es igual a
-la original\footnote{Hagedorn, \emph{Clase 05}, pág. 40:
+\pregunta{¿Cómo se reproduce exactamente este dataset en seis meses?} Se ejecuta
+otra vez el notebook con la misma versión del código, guardada en git, sobre los mismos
+datos originales, guardados fuera de git. Si la huella de la tabla nueva es igual a la
+guardada en \texttt{manifiesto.json}, la tabla es la misma\footnote{Hagedorn, \emph{Clase 05}, pág. 40:
 \textquotedbl{}El manifiesto de entrenamiento registra fuentes, versión del
-código, parámetros ajustados, esquema y fechas de corte\textquotedbl{}.}. Guarda:
+código, parámetros ajustados, esquema y fechas de corte\textquotedbl{}.}. \texttt{manifiesto.json} guarda:
 \begin{itemize}
   \item \textbf{Huellas (SHA-256):} hay una de
   los datos originales, una del código, una de las versiones de las bibliotecas
   (\texttt{uv.lock}) y una de la tabla.
   \item \textbf{Parámetros:} 7 días de historia, 80\% de las fechas para
-  entrenamiento (redondeado hacia abajo), 2 días sin usar, los coeficientes y la
+  entrenamiento, 2 días sin usar, los coeficientes y la
   mediana. No guarda los promedios por usuario, que se recalculan con la
   tabla.
   \item \textbf{Columnas y fechas:} el tipo de cada columna, el último día de
   entrenamiento (2008-02-02) y el primero de prueba (2008-02-05).
 \end{itemize}
-Al leer, limpiar y resumir otra vez los datos originales y volver a armar la
-tabla, su huella es la misma. La tabla se guarda con 6 decimales, para reducir el riesgo de que la
+Se comprobó en el notebook: al armar la tabla otra vez desde los datos
+originales, la huella es la misma. La tabla se guarda con 6 decimales, para reducir el riesgo de que la
 huella cambie por diferencias mínimas en las sumas.
 
 \section{6.2 Implementación}
@@ -225,14 +221,14 @@ referencia, 0.3863 (error absoluto medio):
 
 \pregunta{¿Qué tres indicadores muestra el dashboard?} Pasos diarios, minutos de
 sesión y nutrientes de las comidas (sodio, grasa saturada y fibra). Cada cuartil
-tiene 54 usuarios. La Figura 1 muestra los promedios.
+tiene 54 usuarios (figura \ref{fig:dashboard}).
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.72\textwidth]{dashboard.pdf}
+\includegraphics[width=0.66\textwidth]{dashboard.pdf}
 \caption{Para cada usuario se promedian los días en que se pudo calcular su
 frecuencia en reposo (en los nutrientes, solo los que además tienen comidas
-registradas). Cada barra es el promedio de los usuarios del cuartil.}
+registradas). Cada barra es el promedio de los usuarios del cuartil.}\label{fig:dashboard}
 \end{figure}
 
 \pregunta{¿Qué significa para el objetivo?} Los hábitos comparados no bastan para
@@ -254,6 +250,175 @@ decidir qué promover:
   recomendar.
 \end{itemize}
 
+\section{6.3 Arquitectura final}
+
+\pregunta{¿Cuál es la arquitectura final por capas?} Tiene siete capas: datos,
+ingesta, almacenamiento, procesamiento, modelo, consumo, y operación y gobierno
+(figura \ref{fig:arquitectura}). Lo construido
+corre en un computador. Lo propuesto publica el dashboard como página web y lleva a
+Amazon Web Services (AWS) un servidor que hace cada día la carga y el procesamiento, y
+una copia de bronze.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{anexos/arquitectura.pdf}
+\caption{Arquitectura final por capas.}\label{fig:arquitectura}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Datos e ingesta:} los datos llegan como archivos. Las mediciones de
+  los relojes vienen en 1449 archivos JSONL comprimidos y las sesiones de ejercicio, en
+  JSONL. Los relojes registrados y las comidas vienen en CSV, y las recetas de
+  Food.com, en Parquet. Hoy no hay ingesta: los archivos se dejaron una vez en la carpeta de bronze y se
+  leen desde ahí. En producción,
+  Airflow cargaría cada día los archivos del día anterior.
+  \item \textbf{Almacenamiento:} bronze, silver y gold son carpetas en disco.
+  Amazon S3 guardaría una copia de bronze, porque sin los originales no se puede
+  rehacer la tabla del modelo (6.1).
+  \item \textbf{Procesamiento:} Python ejecuta las consultas SQL de DuckDB que
+  limpian y resumen. Enmascarar, con pandas y NumPy, crea la copia de gold que leería la
+  web (6.4).
+  \item \textbf{Modelo:} el notebook es la herramienta del equipo de datos.
+  Analiza gold, arma la tabla con datos de bronze, silver y gold (6.2) y entrena la
+  regresión con scikit-learn. El modelo no entra en la carga diaria, porque no
+  supera a la referencia trivial.
+  \item \textbf{Consumo:} el dashboard se publicaría como página web: la del
+  proyecto en GitHub Pages y, en producción, en Amazon S3, desde donde CloudFront
+  la entregaría al equipo de nutrición. En ambas, DuckDB consultaría la copia
+  enmascarada de gold en el navegador y D3 dibujaría los gráficos. Hoy los indicadores se calculan y dibujan en el
+  notebook (figura \ref{fig:dashboard}), que sirve de prototipo de la web.
+  \item \textbf{Operación y gobierno:} GitHub guarda el código y sus versiones.
+  En producción, un servidor Amazon EC2 ejecutaría
+  Airflow y el procesamiento, y su disco guardaría bronze, silver y gold. Airflow
+  repetiría hasta 2 veces una tarea que falla.
+\end{itemize}
+
+\pregunta{¿Qué cambió respecto de la arquitectura inicial?}
+\begin{itemize}
+  \item \textbf{Bases de datos de la aplicación y de los relojes:} se diseñaron,
+  pero no se construyeron. Los datos llegan como archivos, y el
+  pipeline parte de ellos.
+  \item \textbf{Tablas Delta:} se reemplazarían por Parquet en una carpeta nueva
+  en cada publicación, para que el dashboard lea la versión anterior mientras se
+  escribe la nueva. Hoy cada tarea borra su carpeta y la vuelve a escribir.
+\end{itemize}
+
+\pregunta{¿Qué alternativas se compararon y cuál se eligió?}
+
+\begingroup\iniciartabla\footnotesize
+\begin{tabularx}{\textwidth}{|L{2.5cm}|L{2.6cm}|Y|Y|L{1.7cm}|}\hline
+\enc{\textbf{Capa}} & \enc{\textbf{Alternativa}} & \enc{\textbf{Ventajas}} &
+\enc{\textbf{Desventajas}} & \enc{\textbf{Elegida}}\\\hline
+Almacenamiento & Parquet en una carpeta nueva & No agrega otra tecnología. Nadie
+lee una carpeta a medio escribir & Hay que programar el cambio de carpeta y borrar
+las antiguas & Sí, propuesta\\\hline
+Almacenamiento & Tablas Delta & Guardan un registro de transacciones y verifican
+las columnas al escribir\footnotemark & Agregan otra biblioteca. Gold se
+publica una vez al día y completo, de modo que el registro aporta poco & No\\\hline
+Procesamiento & Python y DuckDB & Bronze y silver tardan 26.2 s en una máquina de
+12 CPU y 10.2 GB & Tiene un límite: con 128 GB de memoria caben unos 385 mil
+usuarios (estimación) & Sí\\\hline
+Procesamiento & Spark & Reparte el trabajo entre varias máquinas & Hay que operar
+más máquinas y mover datos entre ellas. Hoy los datos originales ocupan 296 MB & No\\\hline
+Consumo & Web en S3 y CloudFront & Se abre con un enlace, sin instalar nada. No
+necesita servidor propio & Es pública: gold debe ir enmascarado (6.4) & Sí\\\hline
+Consumo & Notebook & Ya está construido y dibuja el prototipo del dashboard & Obliga al
+equipo de nutrición a instalar el entorno y los datos & No\\\hline
+\end{tabularx}
+\endgroup
+\footnotetext{Hagedorn, \emph{Clase 06}, pág. 25: \textquotedbl{}Agrega un
+registro de transacciones sobre los archivos de la tabla y verifica el esquema al
+escribir\textquotedbl{}.}
+
+\pregunta{¿Cuánto costaría al mes y qué lo determina?} Unos 100 dólares con
+los datos de hoy y unos 1100 con todos los usuarios de Food.com. Lo determina el
+servidor encendido todo el mes. Precios de AWS en Virginia del Norte, sin impuestos, con
+730 horas por mes\footnote{Amazon Web Services, \emph{Amazon EC2 On-Demand Pricing} y listas de precios
+de Amazon S3, Amazon EBS y Amazon MWAA, consultadas el 3 de diciembre de 2026.}.
+
+\begingroup\iniciartabla\footnotesize
+\begin{tabularx}{\textwidth}{|L{4.4cm}|Y|Y|}\hline
+\enc{\textbf{Pieza y precio (dólares)}} & \enc{\textbf{Hoy, 300 usuarios: total al mes}} &
+\enc{\textbf{Food.com, 271907 usuarios y 3 años de datos: total al mes}}\\\hline
+Servidor EC2 r6i, por hora & 16 GB, a 0.126: 92 & 128 GB, a 1.008: 736\\\hline
+Disco gp3, 0.08 por GB & 100 GB: 8 & 4096 GB: 328\\\hline
+Copia de bronze en S3, 0.023 por GB & 0.3 GB: menos de 1 & 1879 GB: 43\\\hline
+Airflow, en el mismo servidor & 0 & 0\\\hline
+Web: S3 y CloudFront, hasta 1 TB enviado & menos de 1 & No se estima\\\hline
+\textbf{Total por mes} & \textbf{100} & \textbf{1107, sin la web}\\\hline
+\end{tabularx}
+\endgroup
+
+\begin{itemize}
+  \item \textbf{Supuestos:} el servidor de 16 GB alcanza porque el notebook usó
+  6.1 GB como máximo; falta medirlo con Airflow. Los 100 GB de disco, los 128 GB de
+  memoria y los 4 TB son tamaños supuestos. No se cuentan las horas de trabajo.
+  \item \textbf{Airflow administrado por AWS (MWAA):} su ambiente pequeño cuesta
+  0.49 dólares por hora, unos 358 al mes. Es más de tres veces el total de hoy,
+  y por eso Airflow va en el mismo servidor.
+  \item \textbf{Web:} la copia enmascarada que lee ocupa 0.41 MB y CloudFront no cobra
+  el primer TB que envía cada mes\footnote{Amazon Web Services, lista de precios de
+  Amazon CloudFront: \textquotedbl{}First 1 TB of data transfer free each month under
+  CloudFront free tier\textquotedbl{}.}.
+\end{itemize}
+
+\pregunta{¿Qué piezas no se incluyen todavía, y por qué?}
+\begin{itemize}
+  \item \textbf{Base de datos:} no se usa: la web solo lee, gold cambia una vez
+  al día y DuckDB consulta sus Parquet con SQL.
+  \item \textbf{Spark y Databricks:} el lote diario de todos los usuarios de
+  Food.com necesitaría unos 90 GB de memoria y tardaría 6.49 minutos (estimación),
+  de modo que cabe en una máquina.
+  \item \textbf{Snowflake o BigQuery:} gold ocupa 1.74 MB y DuckDB la consulta
+  sin un servicio aparte.
+  \item \textbf{MLflow:} hay una sola versión del modelo, y
+  \texttt{manifiesto.json} ya registra sus datos, código y parámetros.
+  \item \textbf{Procesamiento en tiempo real:} el dashboard se actualiza una vez
+  al día.
+\end{itemize}
+
+\section{6.4 Operación y gobierno}
+
+\pregunta{Si cambia un dato en el origen, ¿cuándo se refleja?} Hoy, al ejecutar
+otra vez el notebook, que hace todo el proceso: de los archivos originales a gold, la
+tabla del modelo y la copia enmascarada. En producción, Airflow haría esos pasos cada
+noche en EC2, y el cambio se vería al día siguiente; en el modelo, al reentrenarlo.
+
+\pregunta{Si falla una carga, ¿cómo se completan los datos sin duplicar?} Se repite la
+tarea, que borra y reescribe sus archivos: al repetir silver y gold, \texttt{hecho\_usuario\_dia} queda con las
+mismas 17497 filas. En producción, se agregarían solo las mediciones cuyo reloj y
+hora de medición no estén guardados.
+
+\pregunta{Ante una predicción, ¿cómo se sabe qué datos y modelo la generaron?}
+\texttt{manifiesto.json} guarda las huellas de los datos, el código y la tabla, y los
+coeficientes. Si el modelo se usara, cada predicción se guardaría en un archivo
+Parquet de gold, junto con las huellas de la tabla y del código.
+
+\pregunta{¿Qué se vigila y cuándo se reentrena?} El modelo no está en uso. Si se usara,
+se vigilarían los datos nulos, repetidos y atrasados, y el error semanal. Se reentrenaría
+si el error absoluto medio semanal supera 0.5 latidos por minuto dos semanas seguidas (umbral y plazo supuestos; en prueba el error es 0.3884).
+
+\pregunta{¿Qué datos son sensibles y quién puede ver qué?} La frecuencia cardíaca, la
+actividad y las comidas de cada usuario. Bronze, silver y gold serían solo para el equipo
+de datos; la web usaría una copia enmascarada con pandas y NumPy (\texttt{enmascarar.py}):
+\begin{itemize}
+  \item \textbf{Por qué hay riesgo:} cada usuario lleva el número de un autor real de
+  Food.com, cuyas reseñas son públicas. Al cruzar las recetas o las fechas de las comidas
+  con esas reseñas, se puede saber qué autor es.
+  \item \textbf{Cómo:} códigos al azar reemplazan al usuario, al reloj y a la receta. Cada
+  valor diario pasa a ser el promedio de la semana de esa persona, aparte para los días
+  con y sin frecuencia en reposo. Cada valor de nutrientes publicado junta al menos 3
+  comidas, aunque sean de varias semanas, y se sortea en qué días aparece. No se publican
+  los datos de la receta, la fecha de las comidas ni la zona horaria.
+  \item \textbf{Resultados:} no cambian los promedios por cuartil ni los conteos de
+  recetas, y las tablas se siguen uniendo. Se pierde el detalle diario.
+  \item \textbf{Riesgo medido:} al quitar solo el número de usuario, las recetas permiten
+  reconocer a 127 de 300 usuarios; los nutrientes, a 38, y las fechas, a 4 en la mejor de tres variantes
+  (reseña el mismo día, 1 o 2 días después). En la copia, las recetas no se pueden cruzar
+  porque llevan códigos al azar; los nutrientes no reconocen a nadie y las fechas, a 1 en
+  la mejor variante de esta ejecución (cambia con el sorteo).
+\end{itemize}
+
 \anexo{1}{Bibliografía}
 
 \textbf{Material del curso} (Sebastián Hagedorn, INF3862 Plataformas Big Data
@@ -262,6 +427,17 @@ para Data Science, 2026):
   \item \emph{Clase 05: Preparación de datos para Data Science y ML}, págs. 19,
   37, 38, 39, 40 y 46: modelo base (6.2); particiones, separación temporal,
   ajuste con entrenamiento, manifiesto y consultas point-in-time (6.1).
+  \item \emph{Clase 06: Plataformas Big Data para Data Science y ML}, pág. 25: registro de transacciones de
+  Delta Lake (6.3).
+\end{enumerate}
+
+\textbf{Documentación} (consultada el 3 de diciembre de 2026):
+\begin{enumerate}\sloppy
+  \item Amazon Web Services, \emph{Amazon EC2 On-Demand Pricing}:
+  \url{https://aws.amazon.com/ec2/pricing/on-demand/} (costo, 6.3).
+  \item Amazon Web Services, listas de precios de Amazon S3, Amazon EBS, Amazon
+  MWAA (región us-east-1) y Amazon CloudFront: \url{https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/index.json}
+  (costo, 6.3).
 \end{enumerate}
 
 \end{document}
