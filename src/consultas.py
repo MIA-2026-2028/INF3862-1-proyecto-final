@@ -1,8 +1,4 @@
-"""Consultas analíticas 4, 5 y 6 de la E1 sobre las tablas gold.
-
-Son las del anexo A de la E1, con el período completo en lugar de :desde y
-:hasta, y la clave de receta en el ranking de la consulta 6.
-"""
+"""Consultas analíticas sobre las tablas gold, con el período completo."""
 
 DESDE, HASTA = "2007-12-01", "2008-02-29"   # período completo de las mediciones
 
