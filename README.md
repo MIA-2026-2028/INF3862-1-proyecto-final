@@ -39,7 +39,7 @@ no causas ni recomendaciones médicas.
 |---|---|---|
 | [E1](entregas/E1/informe.pdf) Diseño de datos | 16 de noviembre de 2026 | Objetivo, fuentes, tablas OLTP y OLAP, consultas y arquitectura inicial |
 | [E2](entregas/E2/informe.pdf) Ingesta y procesamiento | 30 de noviembre de 2026 | Pipeline con DuckDB, capas bronze, silver y gold, reglas de calidad, medición CSV frente a Parquet y análisis de escala. Notebook: [entregas/E2/src/notebook_e2.ipynb](entregas/E2/src/notebook_e2.ipynb) |
-| [E3](entregas/E3/) Datos para ML y arquitectura final | 14 de diciembre de 2026 | Dataset de modelamiento, modelo base, arquitectura y operación |
+| [E3](entregas/E3/informe.pdf) Datos para ML y arquitectura final | 14 de diciembre de 2026 | Dataset de modelamiento, modelo base, dashboard, arquitectura y operación. Notebook: [entregas/E3/src/notebook_e3.ipynb](entregas/E3/src/notebook_e3.ipynb) |
 
 ## Preparar el entorno
 
@@ -82,8 +82,9 @@ el volumen de cada fuente y las cifras del universo del dashboard.
 El notebook principal es `notebooks/proyecto.ipynb`. Corre de principio a fin
 el pipeline de `src/pipeline.py` (bronze, silver y gold), las consultas 4, 5
 y 6 de la E1 (`src/consultas.py`), la medición de CSV frente a Parquet, el
-análisis de escala y el modelo base de la E3 (`src/modelamiento.py`). Escribe
-las capas en `datos/silver/` y `datos/gold/`, que git ignora. Con el entorno
+análisis de escala, el modelo base (`src/modelamiento.py`), el dashboard y el enmascarado de la E3. Escribe
+las capas en `datos/silver/` y `datos/gold/` y la copia enmascarada en
+`datos/gold_publicado/`, que git ignora. Con el entorno
 levantado y los datos ubicados:
 
 ```bash
@@ -133,8 +134,8 @@ assets/            logo de la portada
 datos/README.md    cómo obtener y ubicar los datos
 entregas/E1/       informe.tex, informe.pdf y anexos/verificacion_datos.py
 entregas/E2/       informe.tex, informe.pdf y src/ (copia fija del notebook y los módulos)
-entregas/E3/       informe.tex e informe.pdf
+entregas/E3/       informe.tex, informe.pdf, dashboard.pdf, anexos/arquitectura.drawio (diagrama editable) con su PDF, y src/ (copia fija del notebook y los módulos)
 notebooks/         proyecto.ipynb, el notebook principal de E2 y E3
-src/               pipeline.py, consultas.py y modelamiento.py
+src/               pipeline.py, consultas.py, modelamiento.py y enmascarar.py
 datos/             dataset del proyecto (bronze) y capas silver y gold; solo README.md en git
 ```
