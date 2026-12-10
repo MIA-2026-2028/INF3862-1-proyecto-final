@@ -1,0 +1,200 @@
+{
+  "schema_version": 1,
+  "generado": "2026-12-01",
+  "periodo": {
+    "inicio": "2007-12-16",
+    "fin": "2008-02-14"
+  },
+  "regla_privacidad": {
+    "minimo_usuarios_por_grupo": 10,
+    "incluye_identificadores": false,
+    "incluye_registros_individuales": false,
+    "usuarios_semanales_es_cota_inferior": true,
+    "nota_cota": "Cota inferior calculada como filas observadas / 7 días; no es un conteo exacto de personas."
+  },
+  "resumen": {
+    "usuarios": 216,
+    "dias": 61,
+    "filas_modelamiento": 7871,
+    "filas_prueba": 1645
+  },
+  "perfiles": [
+    {
+      "grupo": "Cuartil 1",
+      "usuarios": 54,
+      "fc_reposo": 51.4,
+      "pasos": 8515.0,
+      "minutos_sesion": 14.6,
+      "sodio": 4251.0,
+      "grasa_saturada": 49.6,
+      "fibra": 17.4
+    },
+    {
+      "grupo": "Cuartil 2",
+      "usuarios": 54,
+      "fc_reposo": 58.4,
+      "pasos": 8070.0,
+      "minutos_sesion": 13.4,
+      "sodio": 4040.0,
+      "grasa_saturada": 45.0,
+      "fibra": 17.4
+    },
+    {
+      "grupo": "Cuartil 3",
+      "usuarios": 54,
+      "fc_reposo": 63.0,
+      "pasos": 8253.0,
+      "minutos_sesion": 14.6,
+      "sodio": 3890.0,
+      "grasa_saturada": 47.3,
+      "fibra": 15.9
+    },
+    {
+      "grupo": "Cuartil 4",
+      "usuarios": 54,
+      "fc_reposo": 69.3,
+      "pasos": 8822.0,
+      "minutos_sesion": 16.0,
+      "sodio": 4588.0,
+      "grasa_saturada": 53.6,
+      "fibra": 18.1
+    }
+  ],
+  "semanal": [
+    {
+      "semana": "2007-W50",
+      "modelo": "FitBand 2",
+      "usuarios": 12,
+      "pasos": 8367.0
+    },
+    {
+      "semana": "2007-W50",
+      "modelo": "Pulso S",
+      "usuarios": 22,
+      "pasos": 8055.0
+    },
+    {
+      "semana": "2007-W51",
+      "modelo": "FitBand 2",
+      "usuarios": 85,
+      "pasos": 8445.0
+    },
+    {
+      "semana": "2007-W51",
+      "modelo": "Pulso S",
+      "usuarios": 153,
+      "pasos": 8503.0
+    },
+    {
+      "semana": "2007-W52",
+      "modelo": "FitBand 2",
+      "usuarios": 91,
+      "pasos": 8464.0
+    },
+    {
+      "semana": "2007-W52",
+      "modelo": "Pulso S",
+      "usuarios": 159,
+      "pasos": 8232.0
+    },
+    {
+      "semana": "2008-W01",
+      "modelo": "FitBand 2",
+      "usuarios": 101,
+      "pasos": 8424.0
+    },
+    {
+      "semana": "2008-W01",
+      "modelo": "Pulso S",
+      "usuarios": 164,
+      "pasos": 8246.0
+    },
+    {
+      "semana": "2008-W02",
+      "modelo": "FitBand 2",
+      "usuarios": 103,
+      "pasos": 8420.0
+    },
+    {
+      "semana": "2008-W02",
+      "modelo": "Pulso S",
+      "usuarios": 175,
+      "pasos": 8258.0
+    },
+    {
+      "semana": "2008-W03",
+      "modelo": "FitBand 2",
+      "usuarios": 105,
+      "pasos": 8390.0
+    },
+    {
+      "semana": "2008-W03",
+      "modelo": "Pulso S",
+      "usuarios": 181,
+      "pasos": 8367.0
+    },
+    {
+      "semana": "2008-W04",
+      "modelo": "FitBand 2",
+      "usuarios": 108,
+      "pasos": 8698.0
+    },
+    {
+      "semana": "2008-W04",
+      "modelo": "Pulso S",
+      "usuarios": 182,
+      "pasos": 8378.0
+    },
+    {
+      "semana": "2008-W05",
+      "modelo": "FitBand 2",
+      "usuarios": 107,
+      "pasos": 8315.0
+    },
+    {
+      "semana": "2008-W05",
+      "modelo": "Pulso S",
+      "usuarios": 181,
+      "pasos": 8588.0
+    },
+    {
+      "semana": "2008-W06",
+      "modelo": "FitBand 2",
+      "usuarios": 108,
+      "pasos": 8277.0
+    },
+    {
+      "semana": "2008-W06",
+      "modelo": "Pulso S",
+      "usuarios": 180,
+      "pasos": 8422.0
+    },
+    {
+      "semana": "2008-W07",
+      "modelo": "FitBand 2",
+      "usuarios": 45,
+      "pasos": 8561.0
+    },
+    {
+      "semana": "2008-W07",
+      "modelo": "Pulso S",
+      "usuarios": 79,
+      "pasos": 8103.0
+    }
+  ],
+  "modelo_e3": {
+    "baseline": {
+      "mae_bpm": 5.6166,
+      "rmse_bpm": 7.1423,
+      "r2": -0.0005
+    },
+    "ols": {
+      "mae_bpm": 5.6378,
+      "rmse_bpm": 7.196,
+      "r2": -0.0156
+    },
+    "filas_test": 1645
+  },
+  "nota": "Resultados agregados de las salidas guardadas del notebook. Son descriptivos; no identifican causalidad ni son diagnósticos.",
+  "origen": "notebooks/proyecto.ipynb (salidas ejecutadas y guardadas)"
+}

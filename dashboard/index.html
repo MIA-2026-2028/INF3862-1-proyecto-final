@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Resumen agregado de hábitos de actividad y alimentación del proyecto INF3862.">
+  <title>Hábitos y bienestar | INF3862</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#inicio" aria-label="Inicio del dashboard">
+      <span class="brand-mark" aria-hidden="true">+</span>
+      <span>INF3862 <small>Proyecto Big Data</small></span>
+    </a>
+    <span class="privacy-pill"><span aria-hidden="true">●</span> Vista agregada</span>
+  </header>
+
+  <main id="inicio" class="container">
+    <section class="hero">
+      <p class="eyebrow">Actividad · alimentación · frecuencia cardíaca</p>
+      <h1>Hábitos registrados en la aplicación</h1>
+      <p class="intro">Exploramos cómo se relacionan los registros de actividad y alimentación con la frecuencia cardíaca en reposo. Los datos muestran asociaciones descriptivas; no permiten concluir causas ni hacer diagnósticos.</p>
+      <p id="period" class="period" aria-live="polite">Cargando período…</p>
+    </section>
+
+    <section id="status" class="status" role="status" aria-live="polite">Cargando datos agregados…</section>
+
+    <section id="dashboard" hidden>
+      <div id="summary" class="summary-grid"></div>
+
+      <section class="panel">
+        <div class="panel-heading">
+          <div><p class="eyebrow">Comparación descriptiva</p><h2>Actividad por grupo de frecuencia cardíaca</h2></div>
+          <span class="unit">Promedio diario</span>
+        </div>
+      <p class="chart-note">Los grupos ordenan los promedios observados de frecuencia cardíaca en reposo. La alimentación resume lo registrado en la aplicación; los días sin comidas registradas no representan una ingesta real de cero.</p>
+        <div id="profiles" class="profile-grid"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-heading responsive-heading">
+          <div><p class="eyebrow">Tendencia semanal</p><h2>Pasos por modelo de reloj</h2></div>
+          <label class="filter">Modelo
+            <select id="model-filter" aria-label="Filtrar por modelo de reloj"></select>
+          </label>
+        </div>
+        <p class="chart-note">Promedio de pasos por usuario y semana. Se muestran solo grupos que superan el mínimo de usuarios definido para proteger la privacidad.</p>
+        <div id="weekly-chart" class="chart" role="img" aria-label="Gráfico de pasos semanales por modelo"></div>
+        <div id="legend" class="legend"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-heading"><div><p class="eyebrow">Modelo exploratorio E3</p><h2>Evaluación en fechas posteriores</h2></div></div>
+        <p class="chart-note">Comparamos la regresión lineal con una referencia que predice la mediana del conjunto de entrenamiento. Menores MAE y RMSE indican menor error.</p>
+        <div id="model-results" class="table-wrap"></div>
+      </section>
+    </section>
+
+    <footer>
+      <p>Fuente: datos del curso y recetas públicas de Food.com. El tablero no contiene identificadores personales ni registros individuales.</p>
+      <p>Las cifras dependen de los registros disponibles y no representan necesariamente hábitos o ingesta total de cada persona.</p>
+    </footer>
+  </main>
+</body>
+</html>
